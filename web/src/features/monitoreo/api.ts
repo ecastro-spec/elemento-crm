@@ -1,0 +1,172 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { supabase } from '../../lib/supabase'
+import { ok } from '../../lib/errores'
+import { filtrosRPC, type Filtros } from '../../lib/filtros'
+import type { Accion, AccionDetalle, AuditEntry, Catalogo, Kpis } from '../../lib/tipos'
+import type { FilaImport } from '../../lib/importExcel'
+
+export const SELECT_DETALLE =
+  '*, cliente:clientes(id,nombre), pilar:pilares(id,nombre), objetivo:objetivos(id,titulo), responsable:equipo(id,nombre,iniciales)'
+
+export type CampoOrden = 'fecha_ejecucion' | 'tema' | 'estado' | 'tipo_actividad' | 'updated_at'
+export interface Orden {
+  campo: CampoOrden
+  desc: boolean
+}
+
+const CLAVE = 'acciones'
+
+/** Lista paginada y ordenada en servidor, con los mismos filtros que los KPIs. */
+export function useAcciones(filtros: Filtros, orden: Orden, pagina: number, porPagina: number) {
+  return useQuery({
+    queryKey: [CLAVE, 'lista', filtrosRPC(filtros), orden, pagina, porPagina],
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      const desde = pagina * porPagina
+      const res = await supabase
+        .rpc('acciones_filtradas', { filtros: filtrosRPC(filtros) }, { count: 'exact' })
+        .select(SELECT_DETALLE)
+        .order(orden.campo, { ascending: !orden.desc, nullsFirst: false })
+        .order('id')
+        .range(desde, desde + porPagina - 1)
+      return { filas: ok(res) as unknown as AccionDetalle[], total: res.count ?? 0 }
+    },
+  })
+}
+
+/** Todas las acciones filtradas (kanban, perfil de cliente, exportación). */
+export async function traerTodas(filtros: Filtros, limite = 5000): Promise<AccionDetalle[]> {
+  const res = await supabase
+    .rpc('acciones_filtradas', { filtros: filtrosRPC(filtros) })
+    .select(SELECT_DETALLE)
+    .order('fecha_ejecucion', { ascending: true, nullsFirst: false })
+    .limit(limite)
+  return ok(res) as unknown as AccionDetalle[]
+}
+
+export function useAccionesTodas(filtros: Filtros, habilitado = true) {
+  return useQuery({
+    queryKey: [CLAVE, 'todas', filtrosRPC(filtros)],
+    enabled: habilitado,
+    queryFn: () => traerTodas(filtros),
+  })
+}
+
+export function useKpis(filtros: Filtros) {
+  return useQuery({
+    queryKey: [CLAVE, 'kpis', filtrosRPC(filtros)],
+    placeholderData: keepPreviousData,
+    queryFn: async () => ok(await supabase.rpc('kpis_monitoreo', { filtros: filtrosRPC(filtros) })) as Kpis,
+  })
+}
+
+export type CambiosAccion = Partial<
+  Pick<
+    Accion,
+    | 'cliente_id' | 'objetivo_id' | 'pilar_id' | 'area' | 'tema' | 'actores' | 'responsable_id'
+    | 'fecha_ejecucion' | 'estado' | 'tipo_actividad' | 'realizada_en' | 'notas' | 'deleted_at'
+  >
+>
+
+export function useMutacionesAcciones() {
+  const qc = useQueryClient()
+  const invalidar = () => qc.invalidateQueries({ queryKey: [CLAVE] })
+
+  const crear = useMutation({
+    mutationFn: async (datos: CambiosAccion & { cliente_id: string; tema: string }) =>
+      ok(await supabase.from('acciones').insert(datos).select(SELECT_DETALLE).single()) as unknown as AccionDetalle,
+    onSuccess: invalidar,
+  })
+
+  /** Actualiza con bloqueo optimista: envía la versión leída. */
+  const actualizar = useMutation({
+    mutationFn: async ({ id, version, cambios }: { id: string; version: number; cambios: CambiosAccion }) =>
+      ok(
+        await supabase.from('acciones').update({ ...cambios, version }).eq('id', id).select(SELECT_DETALLE).single(),
+      ) as unknown as AccionDetalle,
+    onSettled: invalidar,
+  })
+
+  /** Cambios masivos (sin control de versión: el usuario actúa explícitamente sobre la selección). */
+  const masivo = useMutation({
+    mutationFn: async ({ ids, cambios }: { ids: string[]; cambios: CambiosAccion }) =>
+      ok(await supabase.from('acciones').update(cambios).in('id', ids).select('id')),
+    onSettled: invalidar,
+  })
+
+  const importar = useMutation({
+    mutationFn: async (filas: FilaImport[]) =>
+      ok(await supabase.rpc('importar_acciones', { filas })) as Record<
+        'clientes' | 'objetivos' | 'pilares' | 'equipo' | 'acciones',
+        number
+      >,
+    onSuccess: () => qc.invalidateQueries(),
+  })
+
+  return { crear, actualizar, masivo, importar }
+}
+
+export function useHistorial(tabla: string, id: string | undefined) {
+  return useQuery({
+    queryKey: ['historial', tabla, id],
+    enabled: !!id,
+    queryFn: async () =>
+      ok(
+        await supabase
+          .from('audit_log')
+          .select('id, tabla, registro_id, operacion, cambios, usuario_id, creado_en')
+          .eq('tabla', tabla)
+          .eq('registro_id', id!)
+          .order('creado_en', { ascending: false })
+          .limit(50),
+      ) as AuditEntry[],
+  })
+}
+
+// ── Exportación ─────────────────────────────────────────────────────
+export type FormatoExport = 'xlsx' | 'csv' | 'json'
+
+export async function exportarAcciones(filtros: Filtros, formato: FormatoExport, catalogos: Catalogo[]) {
+  const filas = await traerTodas(filtros, 20000)
+  const et = (tipo: string, codigo: string | null) =>
+    catalogos.find((c) => c.tipo === tipo && c.codigo === codigo)?.etiqueta ?? codigo ?? ''
+  const planas = filas.map((a) => ({
+    Cliente: a.cliente?.nombre ?? '',
+    Objetivo: a.objetivo?.titulo ?? '',
+    Pilar: a.pilar?.nombre ?? '',
+    Área: et('area', a.area),
+    Tema: a.tema,
+    Actores: a.actores ?? '',
+    Responsable: a.responsable?.nombre ?? '',
+    'Fecha de ejecución': a.fecha_ejecucion ?? '',
+    Estado: et('estado_accion', a.estado),
+    'Tipo de actividad': et('tipo_actividad', a.tipo_actividad),
+    'Fecha realizada': a.realizada_en ?? '',
+    Notas: a.notas ?? '',
+  }))
+  const nombre = `acciones-elemento-${new Date().toISOString().slice(0, 10)}`
+
+  if (formato === 'json') {
+    descargar(new Blob([JSON.stringify(planas, null, 2)], { type: 'application/json' }), `${nombre}.json`)
+    return
+  }
+  const XLSX = await import('xlsx') // carga diferida: SheetJS pesa ~400 kB
+  const ws = XLSX.utils.json_to_sheet(planas)
+  if (formato === 'csv') {
+    descargar(new Blob(['﻿' + XLSX.utils.sheet_to_csv(ws)], { type: 'text/csv;charset=utf-8' }), `${nombre}.csv`)
+    return
+  }
+  ws['!cols'] = Object.keys(planas[0] ?? { a: 1 }).map((k) => ({ wch: k === 'Tema' || k === 'Notas' ? 50 : 18 }))
+  const wb = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(wb, ws, 'Acciones')
+  XLSX.writeFile(wb, `${nombre}.xlsx`)
+}
+
+function descargar(blob: Blob, nombre: string) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = nombre
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}

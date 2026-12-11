@@ -4,7 +4,8 @@ import { supabase, configuracionFaltante } from '../../lib/supabase'
 import { mensajeError } from '../../lib/errores'
 import { useAuth } from './AuthProvider'
 
-type Modo = 'ingresar' | 'registrarse' | 'recuperar'
+// Solo ingreso de usuarios existentes: las cuentas nuevas las crea un admin.
+type Modo = 'ingresar' | 'recuperar'
 const DOMINIO = 'elemento.la'
 
 export function LoginPage() {
@@ -12,7 +13,6 @@ export function LoginPage() {
   const [modo, setModo] = useState<Modo>('ingresar')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [nombre, setNombre] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(motivoSalida)
   const [enviando, setEnviando] = useState(false)
@@ -24,7 +24,7 @@ export function LoginPage() {
     setError(null)
     setAviso(null)
     const correo = email.trim().toLowerCase()
-    if (modo !== 'ingresar' && !correo.endsWith('@' + DOMINIO)) {
+    if (modo === 'recuperar' && !correo.endsWith('@' + DOMINIO)) {
       setError(`Solo se permiten correos @${DOMINIO}.`)
       return
     }
@@ -33,16 +33,6 @@ export function LoginPage() {
       if (modo === 'ingresar') {
         const { error } = await supabase.auth.signInWithPassword({ email: correo, password })
         if (error) throw error
-      } else if (modo === 'registrarse') {
-        if (password.length < 8) throw new Error('La contraseña debe tener al menos 8 caracteres.')
-        const { error } = await supabase.auth.signUp({
-          email: correo,
-          password,
-          options: { data: { full_name: nombre.trim() }, emailRedirectTo: window.location.origin },
-        })
-        if (error) throw error
-        setAviso('Cuenta creada. Revisa tu correo para confirmarla; luego un administrador debe aprobar tu acceso.')
-        setModo('ingresar')
       } else {
         const { error } = await supabase.auth.resetPasswordForEmail(correo, {
           redirectTo: `${window.location.origin}/restablecer`,
@@ -73,7 +63,6 @@ export function LoginPage() {
 
   const titulos: Record<Modo, string> = {
     ingresar: 'Ingresar',
-    registrarse: 'Crear cuenta',
     recuperar: 'Recuperar contraseña',
   }
 
@@ -99,12 +88,6 @@ export function LoginPage() {
           {error && <p role="alert" className="text-sm mb-4 p-3 rounded-lg" style={{ background: 'var(--red-dim)', color: 'var(--red)' }}>{error}</p>}
 
           <form onSubmit={enviar} className="flex flex-col gap-3">
-            {modo === 'registrarse' && (
-              <label className="flex flex-col gap-1">
-                <span className="label-mono">Nombre completo</span>
-                <input className="input" value={nombre} onChange={(e) => setNombre(e.target.value)} required autoComplete="name" />
-              </label>
-            )}
             <label className="flex flex-col gap-1">
               <span className="label-mono">Correo</span>
               <input
@@ -126,8 +109,7 @@ export function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  minLength={modo === 'registrarse' ? 8 : undefined}
-                  autoComplete={modo === 'registrarse' ? 'new-password' : 'current-password'}
+                  autoComplete="current-password"
                 />
               </label>
             )}
@@ -154,16 +136,11 @@ export function LoginPage() {
             </>
           )}
 
-          <div className="flex justify-between mt-5 text-sm">
+          <div className="flex justify-end mt-5 text-sm">
             {modo === 'ingresar' ? (
-              <>
-                <button type="button" className="text-accent hover:underline" onClick={() => setModo('registrarse')}>
-                  Crear cuenta
-                </button>
-                <button type="button" className="text-dim hover:underline" onClick={() => setModo('recuperar')}>
-                  ¿Olvidaste tu contraseña?
-                </button>
-              </>
+              <button type="button" className="text-dim hover:underline" onClick={() => setModo('recuperar')}>
+                ¿Olvidaste tu contraseña?
+              </button>
             ) : (
               <button type="button" className="text-accent hover:underline" onClick={() => setModo('ingresar')}>
                 ← Volver a ingresar

@@ -265,6 +265,6 @@ test('seed.sql de demo se aplica sin errores sobre una base limpia', async () =>
   const limpia = await nuevaBase()
   await limpia.exec(readFileSync(join(raiz, 'seed.sql'), 'utf8'))
   const { rows } = await limpia.query(`select count(*)::int n from public.acciones`)
-  assert.equal(rows[0].n, 50)
+  assert.equal(rows[0].n, 40)
   await limpia.close()
 })

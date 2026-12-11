@@ -23,7 +23,6 @@ begin
     select * from (values
       ('Endesa Chile',       'energia',    'activo',     'Posicionamiento ante el nuevo marco regulatorio', 'Gobierno y reguladores', 'ap', 'Medios y opinión pública', 'com', 0),
       ('Banco Pichincha',    'financiero', 'activo',     'Reputación corporativa',                          'Relacionamiento gremial', 'ap', 'Comunicación digital',     'com', 1),
-      ('Telefónica Ecuador', 'telecom',    'onboarding', 'Renovación de concesión',                         'Agenda legislativa',      'ap', 'Vocería',                  'com', 2),
       ('OCP Ecuador',        'oil_gas',    'crisis',     'Gestión de crisis ambiental',                     'Autoridades locales',     'ap', 'Comunidades y medios',     'com', 0),
       ('Primax',             'retail',     'activo',     'Licencia social para expansión',                  'Municipios',              'ap', 'Marca y RRPP',             'com', 1)
     ) as t(nombre, sector, estado, objetivo, pilar1, area1, pilar2, area2, gestor)

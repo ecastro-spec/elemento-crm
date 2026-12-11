@@ -7,7 +7,7 @@ Las especificaciones están en [docs/Funcionalidades_Tecnicas_Plataforma_Element
 |---|---|
 | `web/` | App React + TypeScript (Vite, TanStack Query/Table, Recharts, Tailwind) |
 | `supabase/migrations/` | Esquema Postgres, RLS, triggers de auditoría/versión, RPC de KPIs e importación |
-| `supabase/seed.sql` | Datos de demostración (5 clientes, 50 acciones) |
+| `supabase/seed.sql` | Datos de demostración (4 clientes, 40 acciones) |
 | `scripts/` | Pruebas de las migraciones sobre PGlite (Postgres en WASM, sin Docker) |
 | `crm-deploy/`, `elemento-crm_4.html` | CRM anterior (v47) y maqueta. Siguen en uso hasta el cutover (Fase 1b) |
 

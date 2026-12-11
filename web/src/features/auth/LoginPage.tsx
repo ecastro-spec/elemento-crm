@@ -112,7 +112,7 @@ export function LoginPage() {
               </button>
             ) : (
               <button type="button" className="text-accent hover:underline" onClick={() => setModo('ingresar')}>
-                ← Volver a ingresar
+                Volver a ingresar
               </button>
             )}
           </div>

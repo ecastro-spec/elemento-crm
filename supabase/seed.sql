@@ -1,5 +1,5 @@
 -- Datos de demostración (solo entornos locales / dev).
--- Clientes tomados de la v47; acciones ficticias distribuidas en el año.
+-- Clientes tomados de la v47; acciones ficticias con fechas relativas a hoy, para que parezcan trabajo reciente.
 do $$
 declare
   v_maria  uuid;
@@ -50,7 +50,11 @@ begin
                    else                     'Informe de coyuntura #' || j end) || ' — ' || r.nombre,
                 case when tipos[j] = 'reunion' then 'Gerencia de asuntos corporativos' end,
                 resp[((j + i) % 3) + 1],
-                date '2026-07-01' + ((j - 1) * 30 + i * 7),
+                case estados[j]
+                  when 'completada' then current_date - (j * 4 + i)        -- hace 5 a 10 días
+                  when 'en_curso'   then current_date + (i - 1)            -- hoy o mañana
+                  else                   current_date + ((j - 3) * 4 + i)  -- en 5 a 10 días
+                end,
                 estados[j], tipos[j], null);
       end loop;
     end loop;

@@ -48,19 +48,6 @@ export function LoginPage() {
     }
   }
 
-  async function oauth(provider: 'google' | 'azure') {
-    setError(null)
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider,
-      options: {
-        redirectTo: window.location.origin,
-        scopes: provider === 'azure' ? 'email' : undefined,
-        queryParams: provider === 'google' ? { hd: DOMINIO, prompt: 'select_account' } : undefined,
-      },
-    })
-    if (error) setError(mensajeError(error))
-  }
-
   const titulos: Record<Modo, string> = {
     ingresar: 'Ingresar',
     recuperar: 'Recuperar contraseña',
@@ -117,24 +104,6 @@ export function LoginPage() {
               {enviando ? 'Enviando…' : titulos[modo]}
             </button>
           </form>
-
-          {modo === 'ingresar' && (
-            <>
-              <div className="flex items-center gap-3 my-4">
-                <hr className="flex-1 border-line" />
-                <span className="label-mono">o</span>
-                <hr className="flex-1 border-line" />
-              </div>
-              <div className="flex flex-col gap-2">
-                <button type="button" className="btn btn-outline" onClick={() => oauth('google')} disabled={configuracionFaltante}>
-                  Continuar con Google
-                </button>
-                <button type="button" className="btn btn-outline" onClick={() => oauth('azure')} disabled={configuracionFaltante}>
-                  Continuar con Microsoft
-                </button>
-              </div>
-            </>
-          )}
 
           <div className="flex justify-end mt-5 text-sm">
             {modo === 'ingresar' ? (

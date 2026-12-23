@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabase'
 import { ok } from '../../lib/errores'
 import { filtrosRPC, type Filtros } from '../../lib/filtros'
 import type { Accion, AccionDetalle, ActividadDetalle, Acuerdo, AuditEntry, Catalogo, Kpis } from '../../lib/tipos'
+import { fechaReal, participantes, type ActividadRealizada, type Persona } from '../../lib/actividad'
 import type { FilaImport } from '../../lib/importExcel'
 
 export const SELECT_DETALLE =
@@ -120,11 +121,7 @@ export function useActividad(accionId: string) {
   })
 }
 
-export type ActividadRealizada = AccionDetalle & {
-  detalle: ActividadDetalle | null
-  acuerdos: Acuerdo[]
-  tareas: Accion[]
-}
+const SELECT_REALIZADA = `${SELECT_DETALLE}, detalle:actividad_detalle(*), acuerdos(*), tareas:acciones!origen_id(*)` as const
 
 /** Actividades completadas de un cliente con su detalle, de la más reciente a la más antigua. */
 export function useRealizadas(clienteId: string, estados: string[], limite: number) {
@@ -136,7 +133,7 @@ export function useRealizadas(clienteId: string, estados: string[], limite: numb
       // shortcut: la API devuelve hasta 1000 filas por consulta; paginar con range si un cliente las supera.
       const res = await supabase
         .from('acciones')
-        .select(`${SELECT_DETALLE}, detalle:actividad_detalle(*), acuerdos(*), tareas:acciones!origen_id(*)`, { count: 'exact' })
+        .select(SELECT_REALIZADA, { count: 'exact' })
         .eq('cliente_id', clienteId)
         .in('estado', estados)
         .is('deleted_at', null)
@@ -150,6 +147,57 @@ export function useRealizadas(clienteId: string, estados: string[], limite: numb
         .limit(limite)
       return { filas: ok(res) as unknown as ActividadRealizada[], total: res.count ?? 0 }
     },
+  })
+}
+
+/** La API entrega hasta 1000 filas por consulta: pide páginas hasta traerlas todas. */
+async function porPaginas<T>(pagina: (desde: number, hasta: number) => PromiseLike<unknown>): Promise<T[]> {
+  const todas: T[] = []
+  for (;;) {
+    const filas = ok((await pagina(todas.length, todas.length + 999)) as Parameters<typeof ok>[0]) as T[]
+    todas.push(...filas)
+    if (filas.length < 1000) return todas
+  }
+}
+
+/**
+ * Lo realizado en un período, según la fecha real (o la planificada si falta).
+ * El filtro de responsable incluye a quien participó, igual que el conteo por persona.
+ */
+export function useReporte({ clientes, area, responsable, tipo, desde, hasta }: Filtros, estados: string[]) {
+  return useQuery({
+    queryKey: [CLAVE, 'realizadas', 'reporte', clientes, area, tipo, desde, hasta, estados],
+    enabled: estados.length > 0 && !!(desde || hasta),
+    queryFn: async () => {
+      const rango = (campo: string) => [desde && `${campo}.gte.${desde}`, hasta && `${campo}.lte.${hasta}`].filter(Boolean).join(',')
+      const [filas, contactos] = await Promise.all([
+        porPaginas<ActividadRealizada>((de, a) => {
+          let q = supabase
+            .from('acciones')
+            .select(SELECT_REALIZADA)
+            .in('estado', estados)
+            .is('deleted_at', null)
+            .is('acuerdos.deleted_at', null)
+            .is('tareas.deleted_at', null)
+            .or(`and(${rango('realizada_en')}),and(realizada_en.is.null,${rango('fecha_ejecucion')})`)
+          if (clientes.length) q = q.in('cliente_id', clientes)
+          if (tipo) q = q.eq('tipo_actividad', tipo)
+          if (area) q = area === '_sin' ? q.is('area', null) : q.eq('area', area)
+          return q.order('id').range(de, a)
+        }),
+        porPaginas<Persona>((de, a) => {
+          let q = supabase.from('contactos').select('id, nombre').is('deleted_at', null)
+          if (clientes.length) q = q.in('cliente_id', clientes)
+          return q.order('id').range(de, a)
+        }),
+      ])
+      filas.sort((a, b) => (fechaReal(b) ?? '').localeCompare(fechaReal(a) ?? ''))
+      return { filas, contactos }
+    },
+    select: ({ filas, contactos }) => ({
+      filas: responsable ? filas.filter((a) => participantes(a).includes(responsable)) : filas,
+      contactos,
+    }),
   })
 }
 

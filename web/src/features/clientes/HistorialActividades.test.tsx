@@ -1,13 +1,13 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 
-const base = { tema: 't', tipo_actividad: 'reunion', estado: 'completada', realizada_en: '2026-10-28', fecha_ejecucion: '2026-10-01', actores: null, notas: null, responsable: null, detalle: null, acuerdos: [], tareas: [] }
+const base = { tema: 't', tipo_actividad: 'reunion', estado: 'completada', realizada_en: '2026-10-28', fecha_ejecucion: '2026-10-01', actores: null, notas: null, responsable_id: null, responsable: null, detalle: null, acuerdos: [], tareas: [] }
 const det = (equipo_ids: string[], contacto_ids: string[]) => ({ resumen: 'Revisamos el plan', equipo_ids, contacto_ids })
 const filas = [
   { ...base, id: '1', detalle: det(['e1'], ['c1']), acuerdos: [{ id: 'x', tipo: 'compromiso_cliente', descripcion: 'Enviar cifras', contacto_id: 'c1', fecha_limite: null, estado: 'abierto' }], tareas: [{ id: 't1', tema: 'Preparar propuesta', estado: 'pendiente', responsable_id: 'e2', fecha_ejecucion: null }] },
   { ...base, id: '2', detalle: det(['e1', 'e2'], ['borrado']) },
-  { ...base, id: '3', tipo_actividad: 'gestion', realizada_en: null, responsable: { nombre: 'Ana' }, actores: 'Ministerio' },
-  { ...base, id: '4', responsable: { nombre: 'Ana' } },
+  { ...base, id: '3', tipo_actividad: 'gestion', realizada_en: null, responsable_id: 'e9', responsable: { id: 'e9', nombre: 'Ana' }, actores: 'Ministerio' },
+  { ...base, id: '4', responsable_id: 'e9', responsable: { id: 'e9', nombre: 'Ana' } },
 ]
 vi.mock('../../hooks/datos', () => ({
   useCatalogos: () => ({ porTipo: () => [{ codigo: 'completada', meta: { completa: true } }], buscar: () => undefined, etiqueta: (_: string, c: string) => ({ reunion: 'Reunión', gestion: 'Gestión' })[c] ?? c }),

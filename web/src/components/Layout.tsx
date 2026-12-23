@@ -20,7 +20,10 @@ const GRUPOS: { titulo: string; items: Item[]; soloAdmin?: boolean; soloEditor?:
   },
   {
     titulo: 'Monitoreo',
-    items: [{ a: '/acciones', icono: '◧', texto: 'Acciones' }],
+    items: [
+      { a: '/acciones', icono: '◧', texto: 'Acciones' },
+      { a: '/reportes', icono: '▤', texto: 'Reportes' },
+    ],
   },
   {
     titulo: 'Datos',
@@ -88,26 +91,26 @@ export function Layout() {
   )
 
   return (
-    <div className="flex h-dvh overflow-hidden">
+    <div className="flex h-dvh overflow-hidden print:block print:h-auto print:overflow-visible">
       {/* Escritorio */}
-      <aside className="hidden lg:block w-60 shrink-0" style={{ background: 'var(--sidebar)' }}>
+      <aside className="hidden lg:block print:hidden w-60 shrink-0" style={{ background: 'var(--sidebar)' }}>
         {sidebar}
       </aside>
 
       {/* Móvil: cajón */}
       {abierto && (
-        <div className="lg:hidden fixed inset-0 z-40 flex">
+        <div className="lg:hidden print:hidden fixed inset-0 z-40 flex">
           <aside className="w-64 h-full" style={{ background: 'var(--sidebar)', animation: 'fadeIn .2s' }}>{sidebar}</aside>
           <button className="flex-1 bg-black/40" aria-label="Cerrar menú" onClick={() => setAbierto(false)} />
         </div>
       )}
 
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="lg:hidden flex items-center gap-3 h-14 px-4 border-b border-line bg-surface">
+      <div className="flex-1 flex flex-col min-w-0 print:block">
+        <header className="lg:hidden print:hidden flex items-center gap-3 h-14 px-4 border-b border-line bg-surface">
           <button className="text-xl" aria-label="Abrir menú" onClick={() => setAbierto(true)}>☰</button>
           <img src="/logo-elemento.png" alt="Elemento" className="h-5" />
         </header>
-        <main className="flex-1 overflow-y-auto p-4 sm:p-7">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-7 print:overflow-visible print:p-0">
           <Outlet />
         </main>
       </div>

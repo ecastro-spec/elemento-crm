@@ -6,6 +6,7 @@ import { useCatalogos, useEquipo } from '../../hooks/datos'
 import { useContactos, useGuardar } from '../clientes/api'
 import { useActividad, useMutacionesAcciones, useTareas } from './api'
 import { esConflictoVersion } from '../../lib/errores'
+import type { Persona } from '../../lib/actividad'
 import { fecha } from '../../lib/format'
 import type { Accion, AccionDetalle, ActividadDetalle, Acuerdo, ColorTag, Contacto } from '../../lib/tipos'
 
@@ -164,7 +165,7 @@ function Participantes({
   )
 }
 
-export function AcuerdoFila({ acuerdo: a, contactos, children }: { acuerdo: Acuerdo; contactos: Contacto[]; children?: ReactNode }) {
+export function AcuerdoFila({ acuerdo: a, contactos, children }: { acuerdo: Acuerdo; contactos: Persona[]; children?: ReactNode }) {
   return (
     <li className="border border-line rounded-lg p-3 flex flex-wrap items-center gap-2 text-sm">
       <div className="flex-1 min-w-48">

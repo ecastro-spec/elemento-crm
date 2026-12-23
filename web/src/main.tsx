@@ -41,6 +41,7 @@ const router = createBrowserRouter([
           { path: 'acciones', element: <AccionesPage /> },
           // Carga diferida: estas vistas incluyen librerías pesadas o son de uso ocasional.
           { path: 'importar', lazy: () => import('./features/monitoreo/ImportarPage').then((m) => ({ Component: m.ImportarPage })) },
+          { path: 'reportes', lazy: () => import('./features/monitoreo/ReportesPage').then((m) => ({ Component: m.ReportesPage })) },
           { path: 'clientes', element: <ClientesPage /> },
           { path: 'clientes/:id', element: <ClientePerfilPage /> },
           {

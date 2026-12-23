@@ -300,6 +300,29 @@ body {
   }
 }
 
+/* ── Impresión / PDF ───────────────────────────────────────────────── */
+@media print {
+  @page {
+    margin: 14mm;
+  }
+  body {
+    background: #fff;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .vista {
+    animation: none;
+  }
+  .card,
+  .kpi-card {
+    box-shadow: none;
+  }
+  .card-header,
+  .tabla thead {
+    break-after: avoid;
+  }
+}
+
 @keyframes fadeIn {
   from {
     opacity: 0;

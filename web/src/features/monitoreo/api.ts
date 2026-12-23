@@ -120,6 +120,39 @@ export function useActividad(accionId: string) {
   })
 }
 
+export type ActividadRealizada = AccionDetalle & {
+  detalle: ActividadDetalle | null
+  acuerdos: Acuerdo[]
+  tareas: Accion[]
+}
+
+/** Actividades completadas de un cliente con su detalle, de la más reciente a la más antigua. */
+export function useRealizadas(clienteId: string, estados: string[], limite: number) {
+  return useQuery({
+    queryKey: [CLAVE, 'realizadas', clienteId, estados, limite],
+    enabled: estados.length > 0,
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      // shortcut: la API devuelve hasta 1000 filas por consulta; paginar con range si un cliente las supera.
+      const res = await supabase
+        .from('acciones')
+        .select(`${SELECT_DETALLE}, detalle:actividad_detalle(*), acuerdos(*), tareas:acciones!origen_id(*)`, { count: 'exact' })
+        .eq('cliente_id', clienteId)
+        .in('estado', estados)
+        .is('deleted_at', null)
+        .is('acuerdos.deleted_at', null)
+        .is('tareas.deleted_at', null)
+        .order('realizada_en', { ascending: false, nullsFirst: false })
+        .order('fecha_ejecucion', { ascending: false, nullsFirst: false })
+        .order('id')
+        .order('created_at', { referencedTable: 'acuerdos' })
+        .order('created_at', { referencedTable: 'tareas' })
+        .limit(limite)
+      return { filas: ok(res) as unknown as ActividadRealizada[], total: res.count ?? 0 }
+    },
+  })
+}
+
 /** Tareas que salieron de una actividad. */
 export function useTareas(accionId: string) {
   return useQuery({

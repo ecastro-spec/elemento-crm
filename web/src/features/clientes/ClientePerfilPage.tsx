@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useCliente, useContactos, useEliminar, useEstructura, useGuardar, useServicios } from './api'
 import { ClienteForm } from './ClientesPage'
+import { HistorialActividades } from './HistorialActividades'
 import { AccionForm } from '../monitoreo/AccionForm'
 import { useAccionesTodas, useKpis } from '../monitoreo/api'
 import { useCatalogos, useEquipo, useRealtime } from '../../hooks/datos'
@@ -15,6 +16,7 @@ import type { AccionDetalle, Contacto, Objetivo, Pilar } from '../../lib/tipos'
 const PESTANAS = [
   ['resumen', 'Resumen'],
   ['estructura', 'Objetivos y acciones'],
+  ['actividad', 'Historial de actividades'],
   ['contactos', 'Contactos'],
   ['servicios', 'Servicios'],
 ] as const
@@ -84,6 +86,7 @@ export function ClientePerfilPage() {
 
       {pestana === 'resumen' && <Resumen clienteId={c.id} />}
       {pestana === 'estructura' && <Estructura clienteId={c.id} />}
+      {pestana === 'actividad' && <HistorialActividades key={c.id} clienteId={c.id} />}
       {pestana === 'contactos' && <Contactos clienteId={c.id} />}
       {pestana === 'servicios' && <Servicios clienteId={c.id} />}
 

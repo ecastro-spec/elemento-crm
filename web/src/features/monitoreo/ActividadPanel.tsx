@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { Campo, Cargando, ErrorCaja, Tag } from '../../components/ui'
 import { useToast } from '../../components/Toast'
 import { useAuth } from '../auth/AuthProvider'
@@ -7,7 +7,7 @@ import { useContactos, useGuardar } from '../clientes/api'
 import { useActividad, useMutacionesAcciones, useTareas } from './api'
 import { esConflictoVersion } from '../../lib/errores'
 import { fecha } from '../../lib/format'
-import type { AccionDetalle, ActividadDetalle, Acuerdo, ColorTag, Contacto } from '../../lib/tipos'
+import type { Accion, AccionDetalle, ActividadDetalle, Acuerdo, ColorTag, Contacto } from '../../lib/tipos'
 
 const TIPOS: Record<Acuerdo['tipo'], string> = { acuerdo: 'Acuerdo', compromiso_cliente: 'Compromiso del cliente' }
 const ESTADOS: Record<Acuerdo['estado'], [string, ColorTag]> = {
@@ -58,7 +58,7 @@ function QueSeHizo({
   const { puedeEditar } = useAuth()
   const { avisar, avisarError } = useToast()
   const equipo = useEquipo().data ?? []
-  const guardar = useGuardar('actividad_detalle', [['actividad', accionId]])
+  const guardar = useGuardar('actividad_detalle', [['actividad', accionId], ['acciones', 'realizadas']])
   const [base, setBase] = useState(detalle)
   const [resumen, setResumen] = useState(detalle?.resumen ?? '')
   const [equipoIds, setEquipoIds] = useState(detalle?.equipo_ids ?? [])
@@ -164,10 +164,44 @@ function Participantes({
   )
 }
 
+export function AcuerdoFila({ acuerdo: a, contactos, children }: { acuerdo: Acuerdo; contactos: Contacto[]; children?: ReactNode }) {
+  return (
+    <li className="border border-line rounded-lg p-3 flex flex-wrap items-center gap-2 text-sm">
+      <div className="flex-1 min-w-48">
+        <div className="whitespace-pre-line">{a.descripcion}</div>
+        <div className="text-xs text-faint">
+          {[
+            TIPOS[a.tipo],
+            a.contacto_id && (contactos.find((c) => c.id === a.contacto_id)?.nombre ?? 'Contacto no disponible'),
+            a.fecha_limite && `para el ${fecha(a.fecha_limite)}`,
+          ].filter(Boolean).join(' · ')}
+        </div>
+      </div>
+      <Tag color={ESTADOS[a.estado][1]}>{ESTADOS[a.estado][0]}</Tag>
+      {children}
+    </li>
+  )
+}
+
+export function TareaFila({ tarea: t, responsable }: { tarea: Accion; responsable?: string }) {
+  const cat = useCatalogos()
+  return (
+    <li className="border border-line rounded-lg p-3 flex flex-wrap items-center gap-2 text-sm">
+      <div className="flex-1 min-w-48">
+        <div>{t.tema}</div>
+        <div className="text-xs text-faint">
+          {[responsable ?? 'Sin responsable', t.fecha_ejecucion && `para el ${fecha(t.fecha_ejecucion)}`].filter(Boolean).join(' · ')}
+        </div>
+      </div>
+      <Tag color={cat.buscar('estado_accion', t.estado)?.color}>{cat.etiqueta('estado_accion', t.estado)}</Tag>
+    </li>
+  )
+}
+
 function Acuerdos({ accionId, acuerdos, contactos }: { accionId: string; acuerdos: Acuerdo[]; contactos: Contacto[] }) {
   const { puedeEditar } = useAuth()
   const { avisarError } = useToast()
-  const guardar = useGuardar('acuerdos', [['actividad', accionId]])
+  const guardar = useGuardar('acuerdos', [['actividad', accionId], ['acciones', 'realizadas']])
   const [editando, setEditando] = useState<Partial<Acuerdo> | null>(null)
 
   async function enviar(e: FormEvent<HTMLFormElement>) {
@@ -203,22 +237,11 @@ function Acuerdos({ accionId, acuerdos, contactos }: { accionId: string; acuerdo
       {!acuerdos.length && !editando && <p className="text-sm text-faint">Sin acuerdos registrados.</p>}
       <ul className="flex flex-col gap-2">
         {acuerdos.map((a) => (
-          <li key={a.id} className="border border-line rounded-lg p-3 flex flex-wrap items-center gap-2 text-sm">
-            <div className="flex-1 min-w-48">
-              <div className="whitespace-pre-line">{a.descripcion}</div>
-              <div className="text-xs text-faint">
-                {[
-                  TIPOS[a.tipo],
-                  a.contacto_id && (contactos.find((c) => c.id === a.contacto_id)?.nombre ?? 'Contacto no disponible'),
-                  a.fecha_limite && `para el ${fecha(a.fecha_limite)}`,
-                ].filter(Boolean).join(' · ')}
-              </div>
-            </div>
-            <Tag color={ESTADOS[a.estado][1]}>{ESTADOS[a.estado][0]}</Tag>
+          <AcuerdoFila key={a.id} acuerdo={a} contactos={contactos}>
             {puedeEditar && (
               <button type="button" className="btn btn-sm btn-outline" onClick={() => setEditando(a)}>Editar</button>
             )}
-          </li>
+          </AcuerdoFila>
         ))}
       </ul>
       {editando && (
@@ -261,7 +284,6 @@ function Acuerdos({ accionId, acuerdos, contactos }: { accionId: string; acuerdo
 function Tareas({ accion }: { accion: AccionDetalle }) {
   const { puedeEditar } = useAuth()
   const { avisar, avisarError } = useToast()
-  const cat = useCatalogos()
   const equipo = useEquipo().data ?? []
   const q = useTareas(accion.id)
   const { crear } = useMutacionesAcciones()
@@ -301,15 +323,7 @@ function Tareas({ accion }: { accion: AccionDetalle }) {
       ) : q.data?.length ? (
         <ul className="flex flex-col gap-2">
           {q.data.map((t) => (
-            <li key={t.id} className="border border-line rounded-lg p-3 flex flex-wrap items-center gap-2 text-sm">
-              <div className="flex-1 min-w-48">
-                <div>{t.tema}</div>
-                <div className="text-xs text-faint">
-                  {[t.responsable?.nombre ?? 'Sin responsable', t.fecha_ejecucion && `para el ${fecha(t.fecha_ejecucion)}`].filter(Boolean).join(' · ')}
-                </div>
-              </div>
-              <Tag color={cat.buscar('estado_accion', t.estado)?.color}>{cat.etiqueta('estado_accion', t.estado)}</Tag>
-            </li>
+            <TareaFila key={t.id} tarea={t} responsable={t.responsable?.nombre} />
           ))}
         </ul>
       ) : (

@@ -55,7 +55,7 @@ export function useServicios(clienteId: string | undefined) {
   })
 }
 
-type Tabla = 'clientes' | 'objetivos' | 'pilares' | 'contactos' | 'cliente_servicios'
+type Tabla = 'clientes' | 'objetivos' | 'pilares' | 'contactos' | 'cliente_servicios' | 'actividad_detalle' | 'acuerdos'
 
 /**
  * Guardar genérico (insert si no hay id; update si lo hay).

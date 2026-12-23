@@ -128,6 +128,8 @@ export interface Accion extends Control {
   tipo_actividad: string
   realizada_en: string | null
   notas: string | null
+  /** Actividad de la que salió esta tarea. */
+  origen_id: string | null
   version: number
 }
 
@@ -137,6 +139,27 @@ export interface AccionDetalle extends Accion {
   pilar: { id: string; nombre: string } | null
   objetivo: { id: string; titulo: string } | null
   responsable: { id: string; nombre: string; iniciales: string | null } | null
+}
+
+/** Qué se hizo y con quién (1:1 con la acción). */
+export interface ActividadDetalle extends Control {
+  id: string
+  accion_id: string
+  resumen: string | null
+  equipo_ids: string[]
+  contacto_ids: string[]
+  version: number
+}
+
+export interface Acuerdo extends Control {
+  id: string
+  accion_id: string
+  tipo: 'acuerdo' | 'compromiso_cliente'
+  descripcion: string
+  contacto_id: string | null
+  fecha_limite: string | null
+  estado: 'abierto' | 'cumplido' | 'cancelado'
+  version: number
 }
 
 export interface AuditEntry {

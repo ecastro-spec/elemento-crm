@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { supabase } from '../../lib/supabase'
 import { ok } from '../../lib/errores'
 import { filtrosRPC, type Filtros } from '../../lib/filtros'
-import type { Accion, AccionDetalle, AuditEntry, Catalogo, Kpis } from '../../lib/tipos'
+import type { Accion, AccionDetalle, ActividadDetalle, Acuerdo, AuditEntry, Catalogo, Kpis } from '../../lib/tipos'
 import type { FilaImport } from '../../lib/importExcel'
 
 export const SELECT_DETALLE =
@@ -64,7 +64,7 @@ export type CambiosAccion = Partial<
   Pick<
     Accion,
     | 'cliente_id' | 'objetivo_id' | 'pilar_id' | 'area' | 'tema' | 'actores' | 'responsable_id'
-    | 'fecha_ejecucion' | 'estado' | 'tipo_actividad' | 'realizada_en' | 'notas' | 'deleted_at'
+    | 'fecha_ejecucion' | 'estado' | 'tipo_actividad' | 'realizada_en' | 'notas' | 'origen_id' | 'deleted_at'
   >
 >
 
@@ -104,6 +104,31 @@ export function useMutacionesAcciones() {
   })
 
   return { crear, actualizar, masivo, importar }
+}
+
+/** Qué se hizo, participantes y acuerdos de una acción. */
+export function useActividad(accionId: string) {
+  return useQuery({
+    queryKey: ['actividad', accionId],
+    queryFn: async () => {
+      const [detalle, acuerdos] = await Promise.all([
+        supabase.from('actividad_detalle').select('*').eq('accion_id', accionId).maybeSingle(),
+        supabase.from('acuerdos').select('*').eq('accion_id', accionId).is('deleted_at', null).order('created_at'),
+      ])
+      return { detalle: ok(detalle) as ActividadDetalle | null, acuerdos: ok(acuerdos) as Acuerdo[] }
+    },
+  })
+}
+
+/** Tareas que salieron de una actividad. */
+export function useTareas(accionId: string) {
+  return useQuery({
+    queryKey: [CLAVE, 'tareas', accionId],
+    queryFn: async () =>
+      ok(
+        await supabase.from('acciones').select(SELECT_DETALLE).eq('origen_id', accionId).is('deleted_at', null).order('created_at'),
+      ) as unknown as AccionDetalle[],
+  })
 }
 
 export function useHistorial(tabla: string, id: string | undefined) {

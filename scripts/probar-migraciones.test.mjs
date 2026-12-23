@@ -261,6 +261,43 @@ test('importación: crea jerarquía por nombre y es transaccional', async () => 
   )
 })
 
+test('detalle de actividad: acuerdos, tareas derivadas, permisos y versión', async () => {
+  const nueva = (tx, tema, extra = {}) =>
+    tx.query(
+      `insert into public.acciones (cliente_id, tema, estado, fecha_ejecucion, origen_id)
+       values ($1, $2, $3, '2026-10-28', $4) returning id, realizada_en::text`,
+      [U.cliente, tema, extra.estado ?? 'pendiente', extra.origen ?? null],
+    )
+  const { origen, detalle } = await como(U.consultor, async (tx) => {
+    const a = (await nueva(tx, 'Gestión con el banco', { estado: 'completada' })).rows[0]
+    assert.equal(a.realizada_en, '2026-10-28') // también para lo que no es reunión
+    const d = await tx.query(`insert into public.actividad_detalle (accion_id, resumen) values ($1, 'Se revisó la propuesta') returning id`, [a.id])
+    await tx.query(`insert into public.acuerdos (accion_id, tipo, descripcion) values ($1, 'compromiso_cliente', 'El banco envía los datos')`, [a.id])
+    await nueva(tx, 'Preparar informe', { origen: a.id })
+    return { origen: a.id, detalle: d.rows[0].id }
+  })
+
+  await como(U.lector, async (tx) => {
+    assert.equal((await tx.query(`select 1 from public.actividad_detalle where accion_id = $1`, [origen])).rows.length, 1)
+    assert.equal((await tx.query(`select estado from public.acuerdos where accion_id = $1`, [origen])).rows[0].estado, 'abierto')
+    assert.equal((await tx.query(`select 1 from public.acciones where origen_id = $1`, [origen])).rows.length, 1)
+    assert.equal((await tx.query(`update public.acuerdos set estado = 'cumplido'`)).affectedRows, 0)
+  })
+  await assert.rejects(
+    como(U.lector, (tx) => tx.query(`insert into public.acuerdos (accion_id, descripcion) values ($1, 'x')`, [origen])),
+    /row-level security/,
+  )
+
+  const guardar = (u) => como(u, (tx) => tx.query(`update public.actividad_detalle set resumen = 'otro', version = 1 where id = $1`, [detalle]))
+  await guardar(U.consultor)
+  await assert.rejects(guardar(U.admin), (e) => e.code === 'PT409')
+
+  await assert.rejects(
+    como(U.consultor, (tx) => tx.query(`update public.acuerdos set deleted_at = now() where accion_id = $1`, [origen])),
+    /Solo un administrador/,
+  )
+})
+
 test('seed.sql de demo se aplica sin errores sobre una base limpia', async () => {
   const limpia = await nuevaBase()
   await limpia.exec(readFileSync(join(raiz, 'seed.sql'), 'utf8'))

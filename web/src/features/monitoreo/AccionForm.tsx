@@ -8,6 +8,7 @@ import { useToast } from '../../components/Toast'
 import { useAuth } from '../auth/AuthProvider'
 import { useCatalogos, useClientes, useEquipo } from '../../hooks/datos'
 import { useEstructura, useEliminar } from '../clientes/api'
+import { ActividadPanel } from './ActividadPanel'
 import { SELECT_DETALLE, useHistorial, useMutacionesAcciones, type CambiosAccion } from './api'
 import { supabase } from '../../lib/supabase'
 import { esConflictoVersion, mensajeError, ok } from '../../lib/errores'
@@ -84,7 +85,7 @@ export function AccionForm({
   const equipo = useEquipo().data ?? []
   const { crear, actualizar } = useMutacionesAcciones()
   const eliminar = useEliminar('acciones', [['acciones']])
-  const [pestana, setPestana] = useState<'detalle' | 'historial'>('detalle')
+  const [pestana, setPestana] = useState<'detalle' | 'actividad' | 'historial'>('detalle')
   const [conflicto, setConflicto] = useState(false)
   const [version, setVersion] = useState(accion?.version ?? 1)
 
@@ -193,17 +194,22 @@ export function AccionForm({
     >
       {accion && (
         <div className="flex gap-2 mb-4" role="tablist">
-          {(['detalle', 'historial'] as const).map((p) => (
+          {(['detalle', 'actividad', 'historial'] as const).map((p) => (
             <button key={p} role="tab" aria-selected={pestana === p} className="chip" aria-pressed={pestana === p} onClick={() => setPestana(p)}>
-              {p === 'detalle' ? 'Detalle' : 'Historial de cambios'}
+              {{ detalle: 'Datos', actividad: 'Detalle de la actividad', historial: 'Historial de cambios' }[p]}
             </button>
           ))}
         </div>
       )}
 
-      {pestana === 'historial' && accion ? (
-        <Historial id={accion.id} />
-      ) : (
+      {/* Oculto en vez de desmontado: cambiar de pestaña no pierde lo escrito. */}
+      {accion && (
+        <div hidden={pestana !== 'actividad'}>
+          <ActividadPanel key={accion.id} accion={accion} />
+        </div>
+      )}
+      {pestana === 'historial' && accion && <Historial id={accion.id} />}
+      {pestana === 'detalle' && (
         <form id="form-accion" onSubmit={handleSubmit((v) => guardar(v))} className="grid sm:grid-cols-2 gap-4">
           <fieldset disabled={soloLectura} className="contents">
             {conflicto && (
@@ -285,13 +291,9 @@ export function AccionForm({
             <Campo etiqueta="Fecha de ejecución" error={formState.errors.fecha_ejecucion?.message}>
               <input className="input" type="date" {...register('fecha_ejecucion')} />
             </Campo>
-            {tipo === 'reunion' ? (
-              <Campo etiqueta="Fecha en que se realizó">
-                <input className="input" type="date" {...register('realizada_en')} />
-              </Campo>
-            ) : (
-              <div className="hidden sm:block" />
-            )}
+            <Campo etiqueta="Fecha en que se realizó">
+              <input className="input" type="date" {...register('realizada_en')} />
+            </Campo>
 
             <Campo etiqueta="Actores / contraparte" className="sm:col-span-2">
               <input className="input" {...register('actores')} placeholder="Ministerio de Energía, gremio, medios…" />
@@ -313,7 +315,7 @@ function Historial({ id }: { id: string }) {
   const clientes = useClientes().data ?? []
   const { etiqueta } = useCatalogos()
   const nombreUsuario = (uid: string | null) => equipo.find((m) => m.profile_id === uid)?.nombre ?? 'Sistema'
-  const OCULTOS = ['objetivo_id', 'pilar_id', 'created_by', 'updated_by']
+  const OCULTOS = ['objetivo_id', 'pilar_id', 'origen_id', 'created_by', 'updated_by']
   const NOMBRES: Record<string, string> = {
     responsable_id: 'responsable', cliente_id: 'cliente', fecha_ejecucion: 'fecha', tipo_actividad: 'tipo',
     realizada_en: 'realizada', deleted_at: 'eliminada',

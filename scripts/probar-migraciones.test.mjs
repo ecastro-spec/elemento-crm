@@ -29,14 +29,19 @@ const STUB_SUPABASE = `
   create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}');
   create function auth.uid() returns uuid language sql stable as
     $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-  grant execute on function auth.uid() to authenticated, anon;
+  create function auth.jwt() returns jsonb language sql stable as
+    $$ select nullif(current_setting('request.jwt.claims', true), '')::jsonb $$;
+  grant execute on function auth.uid(), auth.jwt() to authenticated, anon;
   create publication supabase_realtime;
 `
 
 /** Ejecuta fn dentro de una transacción como el usuario indicado (RLS activo). */
-async function como(userId, fn) {
+async function como(userId, fn, claims = {}) {
   return db.transaction(async (tx) => {
-    await tx.query(`select set_config('request.jwt.claim.sub', $1, true)`, [userId])
+    await tx.query(`select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claims', $2, true)`, [
+      userId,
+      JSON.stringify({ sub: userId, ...claims }),
+    ])
     await tx.exec('set local role authenticated')
     return fn(tx)
   })
@@ -296,6 +301,87 @@ test('detalle de actividad: acuerdos, tareas derivadas, permisos y versión', as
     como(U.consultor, (tx) => tx.query(`update public.acuerdos set deleted_at = now() where accion_id = $1`, [origen])),
     /Solo un administrador/,
   )
+})
+
+test('app conectada (Claude): solo inserta borradores, aunque el usuario sea admin', async () => {
+  const app = { client_id: 'claude' }
+  const enviar = (tx, extra = {}) => {
+    const f = { titulo: 'Reunión', fecha: '2026-10-28', cliente: 'Banco', contenido: {}, ...extra }
+    return tx.query(
+      `insert into public.reunion_borradores (${Object.keys(f)}) values (${Object.keys(f).map((_, i) => `$${i + 1}`)})`,
+      Object.values(f),
+    )
+  }
+  const tablas = (await db.query(`select tablename t from pg_tables where schemaname = 'public'`)).rows.map((r) => r.t)
+
+  await como(U.admin, async (tx) => {
+    await enviar(tx)
+    for (const t of tablas) {
+      const { rows } = await tx.query(`select * from public."${t}"`)
+      if (t === 'profiles') assert.deepEqual(rows.map((r) => r.id), [U.admin])
+      else assert.equal(rows.length, 0, `la app no debería leer ${t}`)
+    }
+    assert.equal((await tx.query(`update public.profiles set nombre = 'x'`)).affectedRows, 0)
+    assert.equal((await tx.query(`update public.clientes set notas = 'x'`)).affectedRows, 0)
+  }, app)
+  for (const sql of [`insert into public.clientes (nombre) values ('App')`, `insert into public.acciones (cliente_id, tema) values ('${U.cliente}', 'App')`])
+    await assert.rejects(como(U.admin, (tx) => tx.query(sql), app), /row-level security|no válido/)
+
+  await assert.rejects(como(U.lector, (tx) => enviar(tx), app), /row-level security/)
+  await assert.rejects(como(U.consultor, (tx) => enviar(tx, { created_by: U.admin }), app), /row-level security/)
+  await assert.rejects(como(U.consultor, (tx) => enviar(tx, { estado: 'aprobado' }), app), /row-level security/)
+
+  // En el CRM lo ven quien lo envió y los administradores; no pasa por la auditoría.
+  await como(U.consultor, (tx) => enviar(tx, { titulo: 'Del consultor' }), app)
+  const ve = async (u) => (await como(u, (tx) => tx.query(`select titulo from public.reunion_borradores`))).rows.length
+  assert.deepEqual([await ve(U.admin), await ve(U.consultor), await ve(U.lector)], [2, 1, 0])
+  assert.equal((await db.query(`select 1 from public.audit_log where tabla = 'reunion_borradores'`)).rows.length, 0)
+})
+
+test('aprobar un borrador crea todo o nada, una sola vez, y solo quien corresponde', async () => {
+  const borrador = async () =>
+    (await db.query(
+      `insert into public.reunion_borradores (titulo, fecha, cliente, contenido, created_by)
+       values ('Reunión', '2026-10-28', 'Banco', '{}', $1) returning id`, [U.consultor])).rows[0].id
+  const datos = {
+    cliente_id: U.cliente, fecha: '2026-10-28', titulo: 'Reunión con el banco', resumen: 'Se revisó', equipo_ids: [], contacto_ids: [],
+    acuerdos: [{ tipo: 'compromiso_cliente', descripcion: 'Enviar datos', fecha_limite: '2026-11-10' }],
+    tareas: [{ descripcion: 'Preparar informe', fecha: null }],
+  }
+  const aprobar = (u, id, d = datos, claims) =>
+    como(u, async (tx) => (await tx.query(`select public.aprobar_borrador($1, $2) id`, [id, d])).rows[0].id, claims)
+  const contar = async () => (await db.query(`select count(*)::int n from public.acciones`)).rows[0].n
+
+  const id = await borrador()
+  const antes = await contar()
+  await assert.rejects(aprobar(U.lector, id), /ya fue revisado o no tienes permiso/)
+  await assert.rejects(aprobar(U.consultor, id, datos, { client_id: 'claude' }), /ya fue revisado o no tienes permiso/)
+  await assert.rejects(aprobar(U.consultor, id, { ...datos, tareas: [{ descripcion: ' ' }] }), /check constraint/)
+  assert.equal(await contar(), antes)
+
+  const accion = await aprobar(U.consultor, id)
+  const { rows } = await db.query(
+    `select a.estado, a.tipo_actividad, a.realizada_en::text, d.resumen, c.tipo, t.tema tarea, t.estado tarea_estado, b.estado borrador
+       from public.acciones a join public.actividad_detalle d on d.accion_id = a.id join public.acuerdos c on c.accion_id = a.id
+       join public.acciones t on t.origen_id = a.id join public.reunion_borradores b on b.accion_id = a.id where a.id = $1`, [accion])
+  assert.deepEqual(rows, [{ estado: 'completada', tipo_actividad: 'reunion', realizada_en: '2026-10-28', resumen: 'Se revisó',
+    tipo: 'compromiso_cliente', tarea: 'Preparar informe', tarea_estado: 'pendiente', borrador: 'aprobado' }])
+  await assert.rejects(aprobar(U.admin, id), /ya fue revisado/)
+
+  // Sobre una reunión ya planificada no duplica la acción; un admin puede aprobar lo de otra persona.
+  const plan = (await db.query(
+    `insert into public.acciones (cliente_id, tema, tipo_actividad, fecha_ejecucion) values ($1, 'Planificada', 'reunion', '2026-10-27') returning id`, [U.cliente])).rows[0].id
+  assert.equal(await aprobar(U.admin, await borrador(), { ...datos, accion_id: plan, tareas: [] }), plan)
+  const p = await db.query(`select tema, estado, fecha_ejecucion::text f, realizada_en::text r from public.acciones where id = $1`, [plan])
+  assert.deepEqual(p.rows[0], { tema: 'Planificada', estado: 'completada', f: '2026-10-27', r: '2026-10-28' })
+  await assert.rejects(aprobar(U.admin, await borrador(), { ...datos, accion_id: plan }), /ya no está disponible/)
+
+  // Descartar: un borrador resuelto no se puede reabrir ni se puede tocar su contenido.
+  const otro = await borrador()
+  const marcar = (e) => como(U.consultor, (tx) => tx.query(`update public.reunion_borradores set estado = $1 where id = $2`, [e, otro]))
+  assert.equal((await marcar('descartado')).affectedRows, 1)
+  assert.equal((await marcar('pendiente')).affectedRows, 0)
+  await assert.rejects(como(U.consultor, (tx) => tx.query(`update public.reunion_borradores set contenido = '[]'`)), /permission denied/)
 })
 
 test('seed.sql de demo se aplica sin errores sobre una base limpia', async () => {

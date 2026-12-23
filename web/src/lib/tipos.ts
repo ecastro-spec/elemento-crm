@@ -162,6 +162,17 @@ export interface Acuerdo extends Control {
   version: number
 }
 
+/** Reunión enviada por Claude, a la espera de aprobación. */
+export interface Borrador {
+  id: string
+  titulo: string
+  fecha: string
+  cliente: string
+  contenido: unknown
+  created_at: string
+  created_by: string
+}
+
 export interface AuditEntry {
   id: number
   tabla: string

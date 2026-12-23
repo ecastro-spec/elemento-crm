@@ -34,6 +34,7 @@ const router = createBrowserRouter([
   {
     element: <RequiereSesion />,
     children: [
+      { path: 'oauth/consent', lazy: () => import('./features/auth/ConsentimientoPage').then((m) => ({ Component: m.ConsentimientoPage })) },
       {
         element: <Layout />,
         children: [
@@ -42,6 +43,7 @@ const router = createBrowserRouter([
           // Carga diferida: estas vistas incluyen librerías pesadas o son de uso ocasional.
           { path: 'importar', lazy: () => import('./features/monitoreo/ImportarPage').then((m) => ({ Component: m.ImportarPage })) },
           { path: 'reportes', lazy: () => import('./features/monitoreo/ReportesPage').then((m) => ({ Component: m.ReportesPage })) },
+          { path: 'borradores/:id?', lazy: () => import('./features/monitoreo/BorradoresPage').then((m) => ({ Component: m.BorradoresPage })) },
           { path: 'clientes', element: <ClientesPage /> },
           { path: 'clientes/:id', element: <ClientePerfilPage /> },
           {

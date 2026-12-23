@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../features/auth/AuthProvider'
+import { useBorradores } from '../features/monitoreo/api'
 import { Avatar } from './ui'
 
 interface Item {
@@ -8,6 +9,7 @@ interface Item {
   icono: string
   texto: string
   fin?: boolean
+  soloEditor?: boolean
 }
 
 const GRUPOS: { titulo: string; items: Item[]; soloAdmin?: boolean; soloEditor?: boolean }[] = [
@@ -22,6 +24,7 @@ const GRUPOS: { titulo: string; items: Item[]; soloAdmin?: boolean; soloEditor?:
     titulo: 'Monitoreo',
     items: [
       { a: '/acciones', icono: '◧', texto: 'Acciones' },
+      { a: '/borradores', icono: '✓', texto: 'Por aprobar', soloEditor: true },
       { a: '/reportes', icono: '▤', texto: 'Reportes' },
     ],
   },
@@ -45,6 +48,7 @@ const ROL: Record<string, string> = { admin: 'Administrador', consultor: 'Consul
 export function Layout() {
   const { perfil, esAdmin, puedeEditar, salir } = useAuth()
   const [abierto, setAbierto] = useState(false)
+  const porAprobar = useBorradores(puedeEditar).data?.length
 
   const sidebar = (
     <nav className="flex flex-col h-full" aria-label="Navegación principal">
@@ -56,7 +60,7 @@ export function Layout() {
         {GRUPOS.filter((g) => (!g.soloAdmin || esAdmin) && (!g.soloEditor || puedeEditar)).map((g) => (
           <div key={g.titulo} className="px-4 pt-5 pb-1">
             <div className="font-mono text-[9px] tracking-[2px] uppercase text-white/30 px-2 mb-1.5">{g.titulo}</div>
-            {g.items.map((it) => (
+            {g.items.filter((it) => !it.soloEditor || puedeEditar).map((it) => (
               <NavLink
                 key={it.a}
                 to={it.a}
@@ -70,6 +74,9 @@ export function Layout() {
               >
                 <span className="w-[18px] text-center text-[15px]" aria-hidden>{it.icono}</span>
                 {it.texto}
+                {it.a === '/borradores' && !!porAprobar && (
+                  <span className="ml-auto text-xs px-2 rounded-full bg-[#116dff] text-white">{porAprobar}</span>
+                )}
               </NavLink>
             ))}
           </div>

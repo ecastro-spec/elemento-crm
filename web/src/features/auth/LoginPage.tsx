@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate } from 'react-router-dom'
+import { Navigate, useLocation } from 'react-router-dom'
 import { supabase, configuracionFaltante } from '../../lib/supabase'
 import { mensajeError } from '../../lib/errores'
 import { useAuth } from './AuthProvider'
@@ -10,6 +10,7 @@ const DOMINIO = 'elemento.la'
 
 export function LoginPage() {
   const { session, motivoSalida } = useAuth()
+  const { state } = useLocation()
   const [modo, setModo] = useState<Modo>('ingresar')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -17,7 +18,7 @@ export function LoginPage() {
   const [aviso, setAviso] = useState<string | null>(motivoSalida)
   const [enviando, setEnviando] = useState(false)
 
-  if (session) return <Navigate to="/" replace />
+  if (session) return <Navigate to={state?.volver ?? '/'} replace />
 
   async function enviar(e: FormEvent) {
     e.preventDefault()

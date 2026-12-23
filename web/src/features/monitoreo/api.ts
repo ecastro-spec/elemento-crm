@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { supabase } from '../../lib/supabase'
 import { ok } from '../../lib/errores'
 import { filtrosRPC, type Filtros } from '../../lib/filtros'
-import type { Accion, AccionDetalle, ActividadDetalle, Acuerdo, AuditEntry, Catalogo, Kpis } from '../../lib/tipos'
+import type { Accion, AccionDetalle, ActividadDetalle, Acuerdo, AuditEntry, Borrador, Catalogo, Kpis } from '../../lib/tipos'
 import { fechaReal, participantes, type ActividadRealizada, type Persona } from '../../lib/actividad'
 import type { FilaImport } from '../../lib/importExcel'
 
@@ -210,6 +210,62 @@ export function useTareas(accionId: string) {
         await supabase.from('acciones').select(SELECT_DETALLE).eq('origen_id', accionId).is('deleted_at', null).order('created_at'),
       ) as unknown as AccionDetalle[],
   })
+}
+
+/** Borradores pendientes que esta persona puede aprobar (los suyos; un admin, todos). */
+export function useBorradores(habilitado = true) {
+  return useQuery({
+    queryKey: ['borradores'],
+    enabled: habilitado,
+    queryFn: async () =>
+      ok(
+        await supabase
+          .from('reunion_borradores')
+          .select('id, titulo, fecha, cliente, contenido, created_at, created_by')
+          .eq('estado', 'pendiente')
+          .order('created_at', { ascending: false }),
+      ) as Borrador[],
+  })
+}
+
+/** Reuniones planificadas del cliente, sin realizar ni detallar todavía. */
+export function useReunionesPlanificadas(clienteId: string, estados: string[]) {
+  return useQuery({
+    queryKey: [CLAVE, 'planificadas', clienteId, estados],
+    enabled: !!clienteId && estados.length > 0,
+    queryFn: async () => {
+      const filas = ok(
+        await supabase
+          .from('acciones')
+          .select('id, tema, fecha_ejecucion, detalle:actividad_detalle(id)')
+          .eq('cliente_id', clienteId)
+          .eq('tipo_actividad', 'reunion')
+          .in('estado', estados)
+          .is('deleted_at', null)
+          .order('fecha_ejecucion', { ascending: false, nullsFirst: false }),
+      ) as unknown as { id: string; tema: string; fecha_ejecucion: string | null; detalle: { id: string } | null }[]
+      return filas.filter((a) => !a.detalle)
+    },
+  })
+}
+
+export function useResolverBorrador() {
+  const qc = useQueryClient()
+  // No se espera a la recarga: el borrador sale de la lista y la pantalla debe navegar antes.
+  const onSettled = () => {
+    for (const clave of ['borradores', CLAVE, 'actividad']) void qc.invalidateQueries({ queryKey: [clave] })
+  }
+  const aprobar = useMutation({
+    mutationFn: async ({ id, datos }: { id: string; datos: Record<string, unknown> }) =>
+      ok(await supabase.rpc('aprobar_borrador', { p_id: id, datos })) as string,
+    onSettled,
+  })
+  const descartar = useMutation({
+    mutationFn: async (id: string) =>
+      ok(await supabase.from('reunion_borradores').update({ estado: 'descartado' }).eq('id', id).select('id').single()),
+    onSettled,
+  })
+  return { aprobar, descartar }
 }
 
 export function useHistorial(tabla: string, id: string | undefined) {

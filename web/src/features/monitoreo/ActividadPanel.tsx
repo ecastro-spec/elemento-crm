@@ -10,7 +10,7 @@ import type { Persona } from '../../lib/actividad'
 import { fecha } from '../../lib/format'
 import type { Accion, AccionDetalle, ActividadDetalle, Acuerdo, ColorTag, Contacto } from '../../lib/tipos'
 
-const TIPOS: Record<Acuerdo['tipo'], string> = { acuerdo: 'Acuerdo', compromiso_cliente: 'Compromiso del cliente' }
+export const TIPOS: Record<Acuerdo['tipo'], string> = { acuerdo: 'Acuerdo', compromiso_cliente: 'Compromiso del cliente' }
 const ESTADOS: Record<Acuerdo['estado'], [string, ColorTag]> = {
   abierto: ['Abierto', 'amber'],
   cumplido: ['Cumplido', 'green'],
@@ -124,7 +124,7 @@ function QueSeHizo({
   )
 }
 
-function Participantes({
+export function Participantes({
   titulo,
   opciones,
   elegidos,

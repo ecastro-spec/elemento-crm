@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate, Outlet, useNavigate } from 'react-router-dom'
+import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { mensajeError } from '../../lib/errores'
 import { Cargando } from '../../components/ui'
@@ -8,8 +8,9 @@ import { useAuth } from './AuthProvider'
 /** Protege las rutas internas: requiere sesión y perfil activo. */
 export function RequiereSesion() {
   const { session, perfil, cargando } = useAuth()
+  const { pathname, search } = useLocation()
   if (cargando) return <Cargando pantallaCompleta />
-  if (!session) return <Navigate to="/login" replace />
+  if (!session) return <Navigate to="/login" replace state={{ volver: pathname + search }} />
   if (!perfil || perfil.estado !== 'activo') return <Pendiente />
   return <Outlet />
 }
